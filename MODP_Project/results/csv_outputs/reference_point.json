@@ -1,0 +1,15 @@
+{
+  "objectives": [
+    "neg_preference",
+    "cost",
+    "co2"
+  ],
+  "ref_point": [
+    -5.442891254166668,
+    40.50679751922905,
+    85.55203630127566
+  ],
+  "margin": 1.1,
+  "calibration_pop": 15,
+  "calibration_gen": 6
+}

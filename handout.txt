@@ -1,0 +1,267 @@
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+BLM20364E - BLM22332E HEURISTIC OPTIMIZATION ALGORITHMS
+
+                   TERM PROJECT
+
+            Multi-Objective Diet Optimization Problem (MODP)
+
+                          Evolutionary Multi-Objective Optimization Algorithms
+
+Course        Heuristic Optimization Algorithms
+Project Type  Group (max 5 students)
+Duration      ~7 Weeks
+Deliverables  Report (PDF, max 15 pages) + Source Code (ZIP) + Results (CSV)
+Grading       30% of final grade
+Dataset       Provided MySQL database -- 405 food items
+
+Page 1
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+ The chromosome representation, decoding, and penalty function must always be your own
+code -- regardless of whether you use a library for the MOEA itself. Be prepared to explain every
+part of your implementation.
+
+1. Problem Definition
+
+The goal is to recommend a daily menu -- composed of breakfast and lunch+dinner -- from a database of
+405 prepared food items, tailored to a specific user's preferences. The problem is modelled as a Multi-
+Objective Multidimensional Knapsack Problem (MOMKP).
+
+Objectives (choose exactly 3)                            Direction                Mandatory?
+                                                 MAX                Yes
+                            Objective            MIN                Choose 2 of these 3
+ User preference (preference)                    MIN                Choose 2 of these 3
+ Cost (cost)                                     MIN                Choose 2 of these 3
+ Preparation time (preparingTime + cookingTime)
+ CO footprint (co2)
+
+Users
+
+Two users are provided in the database. Algorithms must be run separately for each:
+    · User 1 -- Non-vegetarian
+    · User 2 -- Vegetarian
+
+Mathematical Model
+
+Minimize/Maximize:f1(x) =  x · preference                            MAX                      (mandatory)
+                                f2(x) =  x · cost                    MIN                      (if chosen)
+                                f3(x) =  x · (prepTime + cookTime)   MIN                      (if chosen)
+                                f4(x) =  x · co2                     MIN                      (if chosen)
+
+Subject to: RLL_j   x · nutrient(j,i)  RUL_j for j = 1..5
+                       x  {0,1}, n = 405 food items
+
+Page 2
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+2. Dataset
+
+Data is read directly from the provided MySQL database. Do NOT hardcode any values -- query
+everything from the database.
+
+         Table                        Key Columns                             Purpose
+foods           id, name, foodGroupId, cost, preference,  Main food item list with objective values
+                preparingTime, cookingTime, co2
+user_foods      userId, foodId, preference                Per-user preference ratings (use this
+                                                          over foods.preference)
+food_nutrients  foodId, nutrientId, value                 Nutritional content per food item
+nutrients       id, name, unit                            Nutrient names and units
+dri             userId, nutrientId, RLL, RUL              Daily intake lower/upper bounds -- per
+                                                          user
+food_group      id, name                                  18 food groups -- used for diversity
+                                                          calculation
+
+5 Nutritional Constraints
+
+#                     Nutrient                                                       Unit
+                                                          kcal
+C1 Energy                                                 g
+                                                          g
+C2 Protein                                                g
+C3 Carbohydrate                                           mg
+C4 Fiber (Fiber_total_dietary)
+
+C5 Sodium (Na)
+
+3. Chromosome Representation & Decoding
+
+Representation
+
+Each candidate solution is a permutation of all 405 food item IDs, split into two independent parts:
+
+[ 12, 47, 3, 91, ...            | 201, 88, 344, 77, ...                                               ]
+
+    94 breakfast foods   311 lunch+dinner foods 
+
+The two parts are shuffled and operated on independently. Crossover and mutation are applied to each
+part separately.
+
+Decoding (Genotype  Phenotype)
+
+The chromosome is not the menu directly. It is decoded greedily left-to-right to produce the actual selected
+food items:
+
+Breakfast part (Energy + Protein only, 35% of daily DRI):
+    · Iterate through the 94 breakfast genes left to right
+    · Add each food item tentatively -- if it would exceed ·RUL for Energy or Protein  skip
+    · Stop when ·RLL for both Energy and Protein is satisfied
+
+Lunch+dinner part (all 5 nutrients, accumulated from breakfast):
+    · Same procedure -- carry over nutrient totals from breakfast
+    · Check all 5 daily DRI bounds at each step
+
+ tolerance (soft constraints to keep feasible space non-empty):
+
+Page 3
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+  Upper bound: effective RUL = RUL × 1.15 (allow 15% over)
+  Lower bound: effective RLL = RLL × 0.90 (allow 10% under)
+  Breakfast split: RLL_b = RLL × 0.35 | RUL_b = RUL × 0.35
+
+Page 4
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+4. Constraints & Penalty Function
+
+Solutions that violate the hard DRI bounds are penalized proportionally. The penalty R is added to the
+fitness evaluation:
+
+  For each nutrient j = 1..5, with menu total v:
+
+     viol_low_j = max(0, RLL_j - v) / (RUL_j - RLL_j)
+     viol_high_j = max(0, v - RUL_j) / (RUL_j - RLL_j)
+
+     R = 0.7 ×  viol_low_j + 0.3 ×  viol_high_j
+
+     penalized_fitness = objective_value -  × R
+     ( = penalty weight, tune experimentally, start with  = 1.0)
+
+Under-nutrition is penalized more heavily (0.7) than over-nutrition (0.3). Adjust  and coefficients based on
+your experiments and report the values used.
+
+5. Diversity
+
+A valid daily menu must include food items from different food groups. Implement at least one of the
+following:
+
+     Option                                          Approach                                   Note
+                                                                                 Makes problem 4-objective
+A -- Extra       f_diversity = number of distinct foodGroupId values in menu or  Penalizes low diversity
+objective        number of distinct ingredients in menu  MAX                     Simplest to implement
+
+B -- Penalty     R_total = R +  × (1 / distinct_group_count) or
+term             R_total = R +  × (1 / distinct_ingredients)
+
+C -- Hard        distinct foodGroupId count  4 (enforced during decode)
+constraint
+
+Target: at least 4­6 distinct food groups per daily menu. Compare results with and without the diversity
+mechanism in your experiments.
+
+6. Algorithms
+
+Implement and compare at least 2 of the following MOEAs:
+
+      Algorithm                Type                                Key Mechanism
+NSGA-II           Pareto-based       Non-dominated sorting + Crowding distance
+SPEA2             Pareto + Archive   Strength fitness + k-NN density + Archive truncation
+IBEA              Indicator-based    Hypervolume indicator (I+)
+SMS-EMOA          Indicator-based    Hypervolume contribution selection
+NSGA-III          Reference-point    Structured reference points on hyperplane
+
+Common Operators (apply independently to each chromosome part)
+
+        Operator                                          Details
+
+Initialization    Random permutation for each part independently
+
+Page 5
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+            Operator                                                    Details
+Crossover             OX or PMX -- applied separately to breakfast and lunch+dinner parts (p_c = 0.9)
+Mutation              Swap mutation within each part (p_m = 1/n, n = part length)
+Selection             Binary tournament
+
+ Implementation freedom: You may implement algorithms from scratch OR use a library
+such as pymoo, DEAP, or jMetalPy. In either case, the chromosome representation,
+decoding procedure, and penalty function must be implemented by you. State your choice
+and justify it in the report.
+
+Page 6
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+7. Expected Outputs & Evaluation
+
+Required Experiments
+
+#  Experiment                                                             Description
+                               Run for both User 1 and User 2 -- compare Pareto fronts
+1 User comparison              Run  2 algorithms with same parameters -- compare results
+2 Algorithm comparison         Run with and without diversity mechanism -- compare menu variety
+3 Diversity impact
+
+Required Visualizations
+
+    · Pareto front plot -- scatter of objective values, one plot per algorithm + one overlay comparison
+    · Convergence curve -- hypervolume vs. generation number per algorithm
+    · Sample menu table -- at least 3 Pareto solutions: food items, nutrient totals vs. DRI bounds,
+
+         objective values
+
+Hypervolume Calculation
+
+Since the true Pareto front is unknown, IGD cannot be used. Use hypervolume with a fixed reference point
+instead:
+
+  Reference point: for each objective, take the worst value observed
+                                across all runs and add 10% margin.
+
+  All algorithms use the same reference point  results are
+  comparable.
+  Report the reference point values used in your experiments.
+
+Menu Quality Metrics                                                       Metric
+                               How many of 5 nutrients are within DRI bounds?
+                    Criterion  Total preference score of selected foods
+ Constraint compliance         Number of distinct food groups in the menu
+ Preference quality            Cost / time / CO depending on chosen objectives
+ Diversity
+ Objective values
+
+8. Submission & Grading
+
+Deliverables
+
+#             File                                                            Details
+
+1 Report (PDF)                 Max 15 pages: problem formulation, algorithm, experiments, results,
+                               discussion
+2 Source code (ZIP)            With README -- must be runnable
+3 Results (CSV/JSON)           Pareto front solutions for each experiment
+
+Grading                                                                    Points
+                                                                 10
+                                                      Criterion  20
+ Database integration & data loading                             30
+ Chromosome representation & decoding                            15
+ Algorithm implementation (min. 2)
+ Constraint & penalty function
+
+Page 7
+BLM20364E - BLM22332E Heuristic Optimization Algorithms | Term Project | Multi-Objective Diet Optimization Problem
+
+                              Criterion            Points
+                                         10
+Diversity mechanism                      15
+Experiments & visualizations             100
+Total
+
+ The chromosome representation, decoding, and penalty function must always be your
+own code -- regardless of whether you use a library for the MOEA itself. Be prepared to
+explain every part of your implementation.
+
+Page 8
+

@@ -1,0 +1,12 @@
+[tool.pytest.ini_options]
+# Adds MODP_Project/ to sys.path so `from config import ...`
+# and `from src.xxx import ...` resolve correctly in tests.
+pythonpath = ["."]
+
+[tool.pyright]
+# Tells Pylance / PyCharm's bundled Pyright that the project root is here.
+pythonVersion = "3.12"
+pythonPlatform = "Windows"
+include = ["."]
+# config.py and src/ are both under the project root.
+extraPaths = ["."]
